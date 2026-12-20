@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./e2e',testMatch:'release.spec.ts',workers:1,fullyParallel:false,timeout:90000,use:{baseURL:'http://127.0.0.1:8807',browserName:'chromium',trace:'retain-on-failure'},webServer:{command:'node scripts/test-release-server.mjs',url:'http://127.0.0.1:8807/api/store',reuseExistingServer:false,timeout:120000},outputDir:'artifacts/release-qa/test-results',reporter:[['list'],['json',{outputFile:'artifacts/release-qa/results.json'}]]});

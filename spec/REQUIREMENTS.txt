@@ -1,0 +1,222 @@
+KIRKA STORE — ФИНАЛЬНЫЙ ПРОМПТ ДЛЯ АГЕНТА
+Редакция: 14 сентября 2026. Язык продукта и документации: русский.
+
+Из приложенного kittysells сделай отдельный клиентский Kirka Store. Это финальное задание заменяет предыдущие промпты этой переделки, а не дополняет их. Цель: лёгкий Telegram-каталог винтажных вещей, покупка через личку продавца, Cloudflare serverless для приложения/БД и бесплатное медиахранилище без обязательной банковской карты. Не создавай демонстрационную замену рабочего проекта.
+
+1. РЕЖИМ РАБОТЫ: МЕНЬШЕ ПОВТОРОВ, НЕ МЕНЬШЕ ПРОВЕРОК
+
+Работай в отдельной копии/ветке Kirka; исходный Kittysells и его production не меняй. Репозиторий может быть исходным Next.js-проектом либо уже готовым Cloudflare-форком. Сначала установи фактическое состояние; не повторяй сделанную миграцию и не возвращай старую инфраструктуру.
+
+Один раз прочитай AGENTS.md/CLAUDE.md, README, package.json, конфигурацию и дерево исходников. Затем изучай связанные модули по поиску символов и импортов: каталог/SOLD, админка, Telegram/Rich Messages, auth, uploads, тесты. Не читай подряд весь репозиторий, node_modules, lockfile, сборки, изображения и логи. Путь или возможность из старого описания — подсказка, не доказательство существования.
+
+Сохраняй короткую карту модулей KEEP / SIMPLIFY / REMOVE / REPLACE и прогресс в spec/STATUS.md. После перерыва читай его и относящийся к задаче раздел spec, а не анализируй проект заново. Документацию проверяй точечно: один актуальный источник на спорный API, дополнительный — при пробеле или противоречии. Не загружай целиком справочники/базы skill и не устраивай перебор десятков дизайнов.
+
+Выбирай минимальный рабочий вариант, затем реализуй. Не останавливайся на плане, если данных достаточно. Существенные блокеры собери в один вопрос; некритичные решения фиксируй как обратимые предположения. Если доступ/credentials блокируют внешний шаг, продолжай независимую локальную работу. Не запускай повторный полный CI после каждой правки: сначала затронутые тесты, полный прогон — на интеграционных этапах и перед сдачей. Сохраняй длинные логи в файлы, показывай итог и релевантную ошибку. Повторять неуспешную команду без новой гипотезы не нужно.
+
+Сохраняй совместимые зависимости; не обновляй весь стек ради слова «актуальный». Новые зависимости выбирай стабильными и совместимыми, фиксируй версии lockfile. Не сокращай расход токенов удалением функциональности, тестов, проверки безопасности или визуальной проверки.
+
+2. SPEC-DRIVEN БЕЗ БЮРОКРАТИИ
+
+До существенных изменений создай или актуализируй:
+• spec/PRODUCT.md — scope, подтверждённые сценарии, доменные инварианты, обязательные UX-ограничения.
+• spec/CONTRACTS.md — модель хранения, API/ошибки, безопасность, инфраструктура.
+• spec/TELEGRAM.md — команды, Rich Messages, ссылки, покупка через личку, fallback.
+• spec/TRACEABILITY.md — Requirement ID → критерий приёмки → реализация → тест/ручная проверка → статус.
+• spec/STATUS.md — план, карта переиспользования, решения/вопросы, версии и ссылки на проверенные источники, следующий шаг.
+
+Каждое требование записывай в одном месте; остальные документы ссылаются на его ID. Нумерация ниже — основа, уточнения оформляй подпунктами. Дизайн-токены живут только в design-system/kirka-store/MASTER.md и коде токенов, а не дублируются во всех spec. Существующие эквивалентные spec переиспользуй.
+
+Приоритет: последние явные требования клиента → это задание → выбранное для сохранения поведение исходника → рекомендации skill. API-контракты проверяются по официальной документации, а не по утверждениям предыдущего агента.
+
+Проведи краткую внутреннюю сверку spec и начинай реализацию. При изменении поведения сначала обнови spec и критерий, затем код/тест. Это не разрешение переписать требования под неудачную реализацию: смену scope, ослабление безопасности, платную зависимость или риск для данных согласуй отдельно. В TRACEABILITY обязательный пункт без доказательства не может иметь статус DONE; реальные Telegram-проверки без устройства отмечай MANUAL/PENDING, не PASS.
+
+3. ПРОДУКТ И ГРАНИЦЫ
+
+PROD-001. Отдельный бренд kirka_store / Kirka Store, один магазин, не SaaS/маркетплейс. Функциональный референс клиента:
+https://t.me/Galina4ka_bot/Shops
+https://193-232-178-216.sslip.io/
+Повторяем удобство «каталог → вещь → Купить → личка», не чужой код, контент или дизайн. При недоступности референса используй требования и скриншоты; не обходи защиту и не считай просмотр референса обязательным для каждого этапа.
+
+PROD-002. Настраиваемые storeTitle, description, channelUrl, reviewsUrl, managerUrl. Исходные ориентиры: канал @kirka_store, продавец @kirkaStr, отзывы @kirka_stor. Последние два username требуют подтверждения владельца перед публикацией. Канал/отзывы/контакт открываются в Telegram. Не выдумывай отзывы, рейтинги, соцсети, юридические реквизиты, условия магазина или новый логотип. Отзывы здесь — ссылка, не новая система отзывов. Контент каталога вводится через админку, без парсинга/автосинхронизации канала.
+
+PROD-003. Переиспользуй подходящие товары/галерею, SOLD, категории, UI-примитивы, мобильную админку, Telegram bridge, auth, безопасную загрузку, Rich Message transport/builders/fallback и тесты. Ищи фактические аналоги db/schema.ts, components/storefront.tsx, components/admin-app.tsx, lib/catalog/availability.ts, tests/sold-products.test.tsx, lib/telegram/. Не переписывай работающую независимую часть без причины.
+
+PROD-004. Удали из клиентского runtime корзину, checkout, заказы/их историю, резервирование и складские транзакции checkout, оплату/provider abstraction, промокоды, PREORDER, China Cargo, CNY/priceCnyMinor/preorderCategory, маркетинговые рассылки/ledger/cron, тяжёлую ecommerce-аналитику и связанные команды. Не оставляй мёртвые API, типы, зависимости и скрытые меню. Не добавляй доставку/tracking, loyalty, регистрацию/пароли или новую аналитику посетителей.
+Избранное не обязательное: автономную готовую реализацию можно сохранить, если она не усложняет два основных сценария и не возвращает аккаунты/checkout; решение обоснуй в scope. Не строи её заново «на всякий случай». Стабильные ссылки, поиск и полезное sharing не вырезай вместе с ecommerce.
+
+4. КАТАЛОГ, ДАННЫЕ, АДМИНКА
+
+CAT-001. Две главные вкладки с точными подписями:
+«Актуальное наличие» — по умолчанию, только опубликованные IN_STOCK.
+«Каталог» — все опубликованные IN_STOCK + SOLD, по умолчанию без исключения проданных.
+Отбор выполняется сервером. Фильтр клиента не может вернуть SOLD в наличие.
+
+CAT-002. SOLD — не архив. Пометка «Продан» сохраняет карточку, прежние цену/описание/фотографии и стабильную ссылку; вещь исчезает только из наличия. «Вернуть в наличие» восстанавливает её там. Черновики/скрытые/архивные товары не выдаются публично, в том числе через detail API. SOLD заметен не только цветом; фотография и detail остаются доступны, покупательского CTA нет. Не удаляй историю и изображения автоматически после продажи.
+
+CAT-003. Компактная модель: id, стабильный уникальный slug, название, описание, RUB-цена в целых копейках, категория, размер/замеры, необязательные бренд/состояние, IN_STOCK|SOLD, публикация/архив отдельно от наличия, ручной порядок, timestamps, фотографии с порядком/alt. Не навязывай десятки обязательных полей.
+Обычно одна вещь — один экземпляр. Если реальные данные требуют выбора размера/варианта, сохрани лёгкий выбор и передачу значения продавцу, без возврата складской системы. Не изобретай отсутствующие размеры; смысл статуса при нескольких вариантах зафиксируй до реализации.
+
+CAT-004. Фотоцентричная сетка обычно 2×N, поиск, лёгкие фильтры категории/размера и порядка; в общем каталоге допустим вторичный фильтр «Все / В наличии / Продано». Предсказуемая сортировка и ограниченная пагинация. Detail: swipe/zoom-галерея, цена, описание, размер/состояние, статус, нужный CTA. Сохраняй scroll/фильтры при возврате в рамках сессии; не строй отдельный search-сервис.
+
+ADMIN-001. Закрытая мобильная админка: список/поиск, создать/редактировать, фото и их порядок, поля CAT-003, preview, публикация/черновик, безопасные архив/удаление, категории и настройки ссылок. Быстрое действие «Продан»/«Вернуть в наличие» прямо из списка либо редактора. Сохранять должно быть просто; никаких полей старого checkout/CNY/preorder.
+Записывай желаемый статус идемпотентно, не «переключай» его слепо на каждом повторе. Защити одновременные/устаревшие админские изменения revision-проверкой, показывай конфликт и обновление данных. Связанные изменения товара/фото в D1 должны быть атомарными доступным механизмом, а не набором независимых частично успешных записей.
+
+5. ПОКУПКА — ЗАПРОС В ЛИЧКУ, НЕ ЗАКАЗ
+
+BUY-001. На IN_STOCK основная кнопка «Купить»/«Хочу купить». Перед переходом проверь актуальные цену/статус и выбранный вариант. При SOLD обнови карточку и не запускай покупательский сценарий; при ошибке покажи повтор, не имитируй успех. Нажатие ничего не резервирует, не создаёт cart/order и не означает продажу: финальное согласование с продавцом.
+
+BUY-002. Один helper строит редактируемый по конфигурации шаблон, без личных данных покупателя:
+Привет! Хочу купить «<название>»
+Размер: <размер/выбранный вариант>
+Цена: <форматированная RUB-цена>
+Товар: <стабильная ссылка на карточку>
+Необязательные пустые строки пропускай; предпочитай карточку, не JPEG.
+
+Официальный механизм [T3]: https://t.me/<seller_username>?text=<URL-encoded UTF-8 draft>.
+Не добавляй profile: нужен чат, не профиль. В Mini App используй Telegram.WebApp.openTelegramLink, в браузере — обычную ссылку. Не путай с t.me/share/url, который выбирает получателя, или start/startapp, которые открывают бота/приложение. Ничего не отправляй автоматически от имени человека.
+
+BUY-003. Дай доступный запасной путь «Скопировать сообщение» + «Открыть чат». Сообщай об успешном копировании только после успеха Clipboard API; при отказе покажи выделяемый текст. Не выдумывай callback, подтверждающий заполнение чужого чата: реальный draft проверяется вручную на Telegram iOS/Android/Desktop. Учти пользовательский жест при открытии ссылок. На SOLD допустима только вторичная общая связь, без текста «хочу купить эту вещь».
+
+LINK-001. Сохрани открытие товара по slug/URL, в том числе после SOLD, и корректный startapp/deep link. Main Mini App и named Mini App — разные конфигурации; /Shops не добавляется к нашему боту автоматически. Sharing переиспользуй: Telegram prepared message/shareMessage при наличии готового безопасного механизма, иначе Web Share/копирование ссылки. Не смешивай sharing и адресное обращение продавцу; отказ от sharing не ломает каталог.
+
+6. ДИЗАЙН И UI UX PRO MAX
+
+UI-001. Заказчик отверг женскую boutique-эстетику. Нужен нейтральный unisex vintage/archive/streetwear/editorial, не нарочито «брутальный мужской» магазин. Графит/чёрный/молочный/серый, максимум один сдержанный акцент, читаемая типографика с кириллицей, крупные фотографии, чистая сетка. Никаких розовых пастелей, сердечек, цветов, кокетливых подписей, кошек/лап, старого брендинга и навязанных маскотов.
+Предыдущие пастельные мокапы — не утверждённый дизайн и не источник новых функций: не переносить с них профиль, выдуманные отзывы и декоративные экраны. Главная — компактная шапка и две вкладки, не маркетинговый landing. Без glassmorphism, случайных градиентов, золотого декора, тяжёлых анимаций и неподтверждённых слоганов.
+
+UI-002. Применяй UI UX Pro Max как инструмент разработки, не runtime-зависимость:
+https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+Сначала проверь существующую установку. При необходимости используй официальный CLI для текущего агента, закрепив проверенную версию; например npx ui-ux-pro-max-cli@<version> init --ai antigravity (либо cursor). Не устанавливай глобально все пакеты/skills и не меняй ОС автоматически.
+
+Прочитай установленный SKILL.md; найди реальный scripts/search.py, не угадывай .claude/.agents-путь. Один стартовый запрос:
+python3 <skill>/scripts/search.py "vintage streetwear archive resale telegram mini app unisex editorial catalog" --design-system --persist -p "Kirka Store"
+Проверь фактический путь результата. Целевой MASTER.md — design-system/kirka-store/MASTER.md; overrides для catalog/product-detail/admin содержат только отличия. Поиск typography/color/UX/React/Tailwind делай лишь для конкретного пробела. Перед сдачей используй применимый checklist references/pro-rules.md. Если Python/skill недоступны, зафиксируй блокер, не изображай запуск; продолжай независимую работу.
+
+UI-003. Skill советует, spec определяет продукт. Отбрасывай противоречащие UI-001 рекомендации. В MASTER закрепи палитру, шрифты, размеры/отступы, компоненты и состояния. Используй общие CSS-токены; отсутствие библиотеки/платной подписки не должно мешать дизайну. Один внутренний review перед версткой; не генерируй заново дизайн-систему для каждой страницы.
+
+UI-004. Mobile-first 320/360/375/390/430 px; корректны Telegram safe areas, viewport, клавиатура, BackButton, themeChanged, светлое/тёмное окружение. Современные bridge-функции — с проверкой поддержки; не включай все возможности Telegram ради новизны.
+Без горизонтального overflow, обрезанных SOLD/цен/вкладок и наложения sticky CTA. Читаемый текст при увеличении до 200%, контраст обычного текста не ниже 4.5:1, touch targets около 44×44 CSS px, доступные названия элементов, видимый focus, клавиатура и reduced motion. Продумай loading/empty/error/retry, ошибки форм рядом с полем. Gallery не должна мешать навигации Telegram.
+
+7. TELEGRAM И RICH MESSAGES
+
+TG-001. Бот постоянно работает на том же Cloudflare Worker: POST /api/telegram/webhook. Команды: /start, /catalog, /help, /admin. Последняя — только разрешённым admin ID, не в общих command scopes. Bot setup/diagnostics остаются отдельными безопасными инструментами. Telegram Serverless — возможная будущая замена адаптера, не обязательная миграция и не блокер проекта. Не реализуй второй хостинг заранее.
+
+RICH-001. Сохрани/адаптируй rich transport, builders и fallback Kittysells; удаляй только шаблоны исключённых ecommerce-сценариев. На 14.09.2026 официальный ориентир — Bot API 10.3 от 24.08.2026 [T1]. Используй sendRichMessage, InputRichMessage.blocks, подходящие InputRichBlockSectionHeading, InputRichBlockParagraph, InputRichBlockList, InputRichBlockPhoto и InputRichBlockButtons с RichMessageButton [T2]. Сверяй реальные поля/типы; не подменяй Rich Messages обычным HTML без объяснения.
+
+RICH-002. /start — бренд, короткое описание, опциональная подходящая обложка и «Открыть магазин»; /catalog — «Актуальное наличие» и «Каталог»; /help — выбор вещи и покупка через личку; /admin — вход в админку после проверки ID. Для private chat применяй web_app; в других контекстах — допустимый url/deep link. В строке InputRichBlockButtons допустимы 1–8 кнопок, но выбирай минимум для удобства телефона. Каталог остаётся в Mini App; таблицы/details/media добавляй только по делу. Не нужны streaming drafts, AI-ответы, платные эффекты или paid broadcasts.
+
+RICH-003. Один модуль telegram/rich: типизированные payload-builders, транспорт, классификация ошибок, функционально равный sendMessage/sendPhoto + HTML/InlineKeyboard fallback. grammY разрешён как адаптер; недостаток его typings не повод удалить функцию — допустим небольшой типизированный raw HTTP-вызов. Доменные модули не зависят от grammY.
+
+RICH-004. Fallback — после определённого отказа именно rich-метода/формата/медиа, либо явной настройки совместимости. Не реагируй им на любые ошибки: 401/403 — не повод слать второе сообщение; 429 требует обработки retry_after, не смены формата. При timeout/обрыве с неизвестным результатом не отправляй вторую версию вслепую. Версию Telegram-клиента нельзя достоверно определить из обычного update; не обещай автоматический fallback для любого старого клиента. Подтверди payload тестами, отображение — реальным Telegram.
+
+TG-002. Проверяй webhook secret до разбора body, ограничь payload и allowed_updates. Не логируй токен/полный update. Раздели ошибки до отправки, окончательные отказы и неизвестный результат; защити от повторной обработки update_id без тяжёлой системы рассылок. Не обещай exactly-once доставку Telegram. Не отдавай успешный ответ до завершения нужной обработки либо её надёжного сохранения; waitUntil не заменяет долговечную очередь. Исходящие запросы имеют таймаут и ограниченный параллелизм.
+
+8. CLOUDFLARE-АРХИТЕКТУРА И ДАННЫЕ
+
+INFRA-001. Cloudflare остаётся основой приложения: один Worker с React + Vite + TypeScript strict + существующим Tailwind и официальным @cloudflare/vite-plugin; Static Assets для SPA, D1 для каталога/настроек/минимальных служебных данных. Фото хранятся через отдельный MediaStorage adapter; production-default — ImageKit Forever Free. Не переноси из-за этого API, каталог или БД из Cloudflare. Никаких Next.js SSR, Vercel, Supabase/PostgreSQL/pg, Docker-сервера, Redis, очередей или отдельного auth-сервиса. Если стартуем с готового Kittysells на Durable Object, заменяем только необходимый слой данных; не сохраняем параллельно DO + D1 + KV.
+
+INFRA-002. Static Assets обслуживают сборку без запуска Worker. SPA fallback только для UI; динамические /api/* идут в Worker. API 404/ошибки никогда не возвращают index.html. Worker использует typed Env, секреты не попадают в VITE_*. Заголовки безопасности настрой и для static assets.
+
+INFRA-003. MediaStorage — маленькая инфраструктурная граница, а не второй backend. Интерфейс покрывает только нужное: prepare/auth upload, complete/verify, delivery URL, metadata и delete. Реализуй production ImageKit adapter и local/test fake; не пиши пять провайдеров «про запас». D1 хранит provider + providerFileId/filePath + width/height/size/format + порядок/alt, а не полагается на один вечный URL. UI/API работают с канонической моделью media asset, поэтому будущая замена ImageKit на Cloudinary/B2/R2 не должна менять product schema или storefront. Не делай автоматический multi-provider failover.
+
+DATA-001. Версионированные D1 SQL migrations, constraints/FK/индексы, параметры запросов, единые timestamps/boolean/JSON-границы, деньги integer. Для связанных записей используй документированные D1 batch/SQL-возможности; не переноси DO transactionSync или PostgreSQL-транзакции в D1. Индексы под publication/status/sort, slug, category и связи фото. Не делай N+1, не загружай все товары/галереи, измеряй rows_read на типовых списках.
+
+API-001. Компактный API: GET /api/store; GET /api/products?view=available|catalog с фильтрами/пагинацией; GET /api/products/:slug; защищённые admin CRUD products/categories/settings, upload prepare/complete; webhook. Готовый эквивалент /api/catalog допустим, если дешевле сохранить контракт. Типизированные входы/ответы/ошибки. Различай 401/403/404/409/413/429 и retryable 503; ошибка хранилища не заменяется demo-каталогом. После SOLD инвалидируй клиентские данные; не вводи shared-cache, способный долго показывать проданную вещь как доступную.
+
+DATA-002. Не импортируй покупателей, заказы, секреты или чужие фото в новый магазин. Начальная production-база пустая; demo только явно локальное. Для нужного переноса — mapping, dry-run, backup и отдельное разрешение. Не считай README доказательством отсутствия production-данных.
+
+9. АУТЕНТИФИКАЦИЯ И БЕЗОПАСНОСТЬ
+
+SEC-001. Каталог читается и вне Telegram без регистрации. Каждая admin-операция проверяет raw initData по официальному алгоритму, срок auth_date/недопустимое будущее время и server-side ADMIN_TELEGRAM_IDS. Не доверяй initDataUnsafe, client flags или переданному user_id.
+Переиспользуй проверенный HMAC через Web Crypto; Ed25519 third-party validation с проверенным bot_id допустим, но не нужен ради самого рефакторинга [T4]. Один клиентский auth-helper, initData не хранится в localStorage/логах/URL. При истечении — понятное предложение переоткрыть Mini App, без бесконечных retry и фиктивного продления подписи. Dev bypass технически исключён из production.
+
+SEC-002. BOT_TOKEN, webhook secret и ImageKit private key — только server-side secrets, никогда VITE_*, Git или браузер. ImageKit public key и URL endpoint могут быть клиентскими только там, где это предусмотрено официальным upload flow. Проверяй схему/длину всех входов, допустимые URL, HTML-escaping Telegram и plain-text контент товаров. CSP без unsafe-eval, nosniff, безопасные referrer/permissions headers; CSP не должна ломать официальный Telegram bridge. Не отключай защиту origin Mini App ради удобства.
+Ограничивай admin/auth/upload/share-запросы и рост служебных записей; не вводи хранилище IP-истории/фингерпринты. Нельзя позволять клиенту выбрать произвольный URL для server-side fetch либо произвольные provider folder/path/fileId для загрузки.
+
+10. ФОТО: IMAGEKIT ПО УМОЛЧАНИЮ, БЕЗ ПРИВЯЗКИ ПРОДУКТА К ПРОВАЙДЕРУ
+
+MEDIA-001. Политика исходника сохраняется: до 8 фото на товар, до 8 МБ каждое, JPEG/PNG/WebP/AVIF, SVG запрещён. Проверяй размер и фактический тип; клиентская проверка не считается достаточной. SOLD не удаляет изображения.
+
+MEDIA-002. Production-default — ImageKit Forever Free, поскольку на 14.09.2026 он не требует кредитной карты и даёт 3 GB Media Library storage + 20 GB delivery bandwidth/месяц; при лимите storage прекращаются новые uploads, при лимите bandwidth — delivery до сброса квоты, то есть Free не превращается сам в overage bill [M1]. Free upload limit ImageKit выше нашего: 25 MB/image, но приложение всё равно жёстко ограничивает 8 МБ [M2].
+
+MEDIA-003. Предпочтительный flow: admin → Worker `/api/admin/uploads/prepare` с проверенным Telegram admin → короткоживущая ImageKit client-upload authorization → browser напрямую в ImageKit → `/complete` → Worker сверяет intent и metadata и только после этого прикрепляет asset к товару. Private API key никогда не выдаётся клиенту. Используй актуальный наиболее строгий официальный client-upload auth; если доступен/стабилен V2 JWT, который защищает весь payload, предпочти его. Для V1 учитывай, что подпись token+expire сама по себе не должна считаться подписью всех произвольных полей upload request: критичные folder/fileName/constraints заново проверяются на complete либо upload проксируется/ограничивается иным официальным механизмом [M2].
+
+MEDIA-004. На upload используй server-side ImageKit checks, где они применимы: `file.size <= 8MB`, MIME только image/jpeg,image/png,image/webp,image/avif, безопасная папка/имя. После upload Worker проверяет ожидаемый one-time intent, fileId/path, provider-detected fileType=image, size, format/dimensions и отсутствие превышения лимита 8 фото. Для сохранения исходной защиты от MIME spoofing проверь magic bytes исходного объекта ограниченным чтением префикса, если официальный delivery/original endpoint это надёжно позволяет; иначе используй защищённый Worker upload/verify path для этого шага. Невалидный/orphan asset удаляется безопасно. Complete идемпотентен.
+
+MEDIA-005. Не храни отдельные thumbnail-файлы без необходимости. Используй ImageKit URL transformations/CDN для реальных thumbnail/detail размеров, auto-format/quality только после визуальной проверки; bandwidth считается по доставленному результату, поэтому не отдавай 8-МБ оригиналы в 2-column grid. В списке — cover + lazy loading + стабильные dimensions, gallery загружается на detail. Delivery URL строится adapter'ом из provider identity; это оставляет Cloudflare Worker/D1 архитектуру независимой от ImageKit.
+
+MEDIA-006. Если ImageKit нельзя легально/технически активировать для владельца либо его условия изменились, не ломай приложение и не возвращай Supabase целиком. Сохрани MediaStorage contract и замени только adapter после повторной проверки актуальных условий. Приоритетные альтернативы на 14.09.2026: Cloudinary Free, Backblaze B2, Supabase Storage Free, Appwrite Storage Free. Не подключай платный тариф и не добавляй карту/биллинг автоматически. В `docs/MEDIA_STORAGE.md` кратко зафиксируй выбранного провайдера, квоты, secrets, export/migration path и дату проверки.
+
+11. ДЕЙСТВИТЕЛЬНЫЙ СМЫСЛ «БЕСПЛАТНО»
+
+COST-001. Ориентиры на 14.09.2026, повторно сверить перед deploy:
+• Workers Free — 100 000 динамических запросов/сутки, 10 ms CPU на вызов; Static Assets обслуживаются отдельно [C2].
+• D1 Free — 5 млн rows read/100 000 rows written в сутки, 5 GB суммарно, одна Free DB максимум 500 MB [C3].
+• ImageKit Forever Free — $0 без кредитной карты, 3 GB DAM storage, 20 GB delivery bandwidth/месяц, 25 MB max image upload; при достижении free storage новые uploads останавливаются, при достижении bandwidth delivery останавливается до следующего месяца [M1].
+Наш app-limit остаётся 8 MB и до 8 фото/товар.
+
+COST-002. Цель — реальный $0 без обязательного платёжного метода, а не «есть free allowance на платной подписке». Поэтому ImageKit выбран вместо R2 как production-default для медиа. Free quota — ограничение доступности, не SLA: при исчерпании квоты фотографии могут перестать доставляться/загружаться. Сделай понятную admin warning при приближении к квоте, если usage API доступен без лишней сложности, но не вводи фоновые платные сервисы.
+
+COST-003. В docs/COST_MODEL.md достаточно одной таблицы и одного реалистичного расчёта: число товаров/SOLD, среднее число фото и размер после оптимизации, monthly views, ImageKit storage/bandwidth, Worker requests, D1 rows. Укажи пороги «нормально / пора чистить или мигрировать / нужен другой тариф». Никаких обещаний «бесплатно навсегда».
+
+12. ПРОВЕРКИ И ПРИЁМКА
+
+QA-001. Переиспользуй unit/component/Playwright тесты. Удалять можно только тесты явно исключённого scope; остальные портируй. Интеграция — настоящий локальный workerd с D1 и миграциями, не исключительно моки repository; ImageKit transport/auth полностью мокается без реальных ключей. Для Telegram используй mock transport и fixtures, никаких production credentials. Совместимость Vitest/Cloudflare tooling проверь, версии закрепи.
+
+В TRACEABILITY покрой:
+• CAT/ADMIN: оба списка, SOLD туда/обратно, сохранность данных/slug, скрытые товары недоступны, пагинация/фильтры, устаревшая revision, атомарность и повтор записи.
+• BUY/LINK: конкретный продавец и кодирование русского текста/спецсимволов, выбор размера, актуализация SOLD/цены, отсутствие order/reservation/автоотправки, оба clipboard fallback, stable deep links/sharing.
+• SEC/TG: поддельный/просроченный initData, другой bot_id при Ed25519, отказ non-admin на всех admin routes, невозможность production bypass, webhook secret, повтор update, ошибки без утечек.
+• RICH: корректные builders четырёх команд, две точки входа, web_app только в допустимом контексте, fallback по классификации ошибок, отсутствие дубля после неизвестного результата и старого брендинга.
+• MEDIA: тип/сигнатура/SVG/размер, чужой/просроченный intent, повтор complete, подмена providerFileId/path, лимит количества, ImageKit auth/metadata checks, invalid asset cleanup, delivery transformations и сохранность SOLD-фото.
+• INFRA/UI: API не получает SPA HTML, миграции с нуля, явные ошибки backend, экономная выдача карточек, настройки ссылок, public read-only, accessibility/empty/error состояния.
+• COST/MEDIA: production config не требует R2/billing, ImageKit private key не попадает в client bundle, quota exhaustion даёт понятную ошибку без автоматического платного fallback, смена MediaStorage adapter не меняет product/storefront contracts.
+
+QA-002. Визуально проверь реальные снимки приложения: наличие, смешанный каталог, доступный/проданный detail, admin list/editor на пяти ширинах UI-004 и в светлом/тёмном окружении. Генерированные рекламные мокапы не доказательство работы UI. Исправь обрезания, contrast/focus/safe-area/keyboard проблемы. Ручной checklist: Telegram iOS/Android/Desktop, Rich Messages, переходы Main Mini App и чат продавца с draft. Без устройства честно оставь эти проверки незавершёнными.
+
+13. ПОРЯДОК И РЕЗУЛЬТАТ
+
+Сначала карта исходника и spec → дизайн-система и контракты → Cloudflare/D1 foundation → один вертикальный сценарий «admin создал → наличие → detail → Купить → SOLD → каталог» → остальные экраны, Telegram/Rich Messages/uploads → cleanup → полный QA/документация. Не делай массовое удаление раньше работающего замещения. Итог — одна архитектура, не вечный dual-stack.
+
+Подготовь wrangler.jsonc, Vite config, typed Env, .dev.vars.example без секретов; команды install/dev/migrate/seed-local/lint/typecheck/test/integration/build/preview/deploy. Production seed не запускается автоматически. Перед сдачей прогони все применимые проверки, включая сборку и проверку production-зависимостей; blocked/skipped не выдавай за PASS.
+
+README объясняет запуск и продукт. ARCHITECTURE.md — короткий поток данных и граница будущего Telegram Serverless-адаптера. docs/MEDIA_STORAGE.md — ImageKit default, квоты, безопасность upload и путь миграции на другой adapter. DEPLOYMENT.md — D1 binding/migrations, ImageKit keys/URL endpoint и upload flow, secrets/CORS, export/backup, отдельный тестовый бот, BotFather Main Mini App/menu button, webhook/getWebhookInfo и ручные действия владельца. Не отключай origin protection и не сбрасывай pending updates без необходимости/разрешения. Не выполняй production deploy, setWebhook, изменение BotFather, импорт/удаление данных или подключение billing без отдельного разрешения. Local build/dry-run не называй состоявшимся production deploy.
+
+Готовность = scope реализован, обязательные ID трассируются к проверкам, отсутствуют запрещённые runtime-зависимости/старый брендинг, сборка и автоматические проверки проходят, внешние блокеры перечислены. Финальный ответ короткий: что сохранено/удалено, результаты команд, оставшиеся ручные действия и вопросы. Не печатай заново весь spec и листинги файлов.
+
+ПРОВЕРЕННЫЕ ПЕРВОИСТОЧНИКИ
+Не перечитывай все подряд: используй нужный раздел при реализации и фиксируй дату/версию в STATUS.md.
+
+[T1] Telegram changelog, Bot API 10.3:
+https://core.telegram.org/bots/api-changelog
+[T2] Rich Messages, кнопки и webhook:
+https://core.telegram.org/bots/api#sendrichmessage
+https://core.telegram.org/bots/api#inputrichblockbuttons
+https://core.telegram.org/bots/api#richmessagebutton
+[T3] Public username links, параметр text:
+https://core.telegram.org/api/links#public-username-links
+[T4] Mini Apps, auth, ссылки и bridge:
+https://core.telegram.org/bots/webapps
+[C1] Cloudflare Vite / Static Assets routing:
+https://developers.cloudflare.com/workers/vite-plugin/
+https://developers.cloudflare.com/workers/static-assets/routing/worker-script/
+[C2] Workers Free, CPU и биллинг:
+https://developers.cloudflare.com/workers/platform/pricing/
+https://developers.cloudflare.com/workers/platform/limits/
+[C3] D1 — pricing, limits, batch:
+https://developers.cloudflare.com/d1/platform/pricing/
+https://developers.cloudflare.com/d1/platform/limits/
+https://developers.cloudflare.com/d1/worker-api/d1-database/
+[M1] ImageKit Forever Free — quotas/no-card:
+https://imagekit.io/plans
+https://imagekit.io/lp/imagekit-forever-free-plan
+[M2] ImageKit Upload API/client-side auth/checks:
+https://imagekit.io/docs/api-reference/upload-file/upload-file
+https://imagekit.io/docs/integration/javascript
+[M3] Альтернативы, проверенные 14.09.2026:
+Cloudinary Free: https://cloudinary.com/pricing
+Backblaze B2: https://www.backblaze.com/cloud-storage/pricing
+Supabase Storage: https://supabase.com/pricing
+Appwrite Free: https://appwrite.io/pricing
+[UX] UI UX Pro Max — README, установленный SKILL.md и relevant references:
+https://github.com/nextlevelbuilder/ui-ux-pro-max-skill

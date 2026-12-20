@@ -1,0 +1,15 @@
+import {mkdirSync,writeFileSync,existsSync} from 'node:fs';
+import {spawn} from 'node:child_process';
+import path from 'node:path';
+import {root,bin,runTool} from './tooling.mjs';
+const directory=path.join(root,'.workerd-test','release-'+Date.now());
+if(!existsSync(path.join(root,'dist/index.html')))throw new Error('Build frontend before release QA');
+mkdirSync(directory,{recursive:true});
+const config=path.join(directory,'wrangler.json'),persist=path.join(directory,'state');
+writeFileSync(config,JSON.stringify({name:'kirka-release-test',main:'../../e2e/test-worker.ts',compatibility_date:'2026-09-14',assets:{directory:'../../dist',binding:'ASSETS',not_found_handling:'single-page-application',run_worker_first:true},d1_databases:[{binding:'DB',database_name:'release-test',database_id:'00000000-0000-0000-0000-000000000099',migrations_dir:'../../migrations'}],vars:{APP_URL:'http://127.0.0.1:8807',BOT_TOKEN:'123456789:LOCAL_TEST_ONLY_NOT_A_TELEGRAM_TOKEN',ADMIN_TELEGRAM_IDS:'101',IMAGEKIT_UPLOAD_MODE:'server'}},null,2));
+runTool('wrangler',['d1','migrations','apply','release-test','--local','--config',config,'--persist-to',persist]);
+const env={...process.env,WRANGLER_SEND_METRICS:'false'};
+delete env.CLOUDFLARE_API_TOKEN;delete env.CLOUDFLARE_ACCOUNT_ID;
+const child=spawn(process.execPath,[bin('wrangler'),'dev','--local','--config',config,'--persist-to',persist,'--ip','127.0.0.1','--port','8807'],{cwd:directory,stdio:'inherit',env});
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>child.kill(sig));
+child.on('exit',code=>process.exit(code??1));

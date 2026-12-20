@@ -1,0 +1,39 @@
+name: Local validation only
+on:
+  push:
+  pull_request:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned package manager and locked dependencies
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm typecheck:core
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm check:spec
+      - run: pnpm build
+      - run: pnpm test:workerd
+      - run: pnpm test:node
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - run: pnpm test:e2e:release
+      - run: pnpm test:e2e:proof
+      - run: pnpm build:proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-test-results
+          path: |
+            playwright-report/
+            test-results/
+            artifacts/base-refactor/
+            artifacts/release-qa/
+      # No production secrets, cloud provisioning, deployment or bot changes.

@@ -1,0 +1,12 @@
+.env
+.env.*
+.dev.vars
+data/
+artifacts/
+d1-export.sql
+PROJECT_CODE_FOR_REVIEW.txt
+*.sqlite
+*.sqlite-*
+.build/
+.wrangler/
+dist-proof/

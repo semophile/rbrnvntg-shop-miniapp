@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rbrnvntg-local",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-09-14",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*"
+    ],
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rbrnvntg-local",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "APP_URL": "http://127.0.0.1:8787",
+    "BOT_USERNAME": "",
+    "SOURCE_CHANNEL_ID": "",
+    "ADMIN_TELEGRAM_IDS": "",
+    "IMAGEKIT_PUBLIC_KEY": "",
+    "IMAGEKIT_URL_ENDPOINT": "",
+    "IMAGEKIT_UPLOAD_MODE": "server",
+    "RICH_MESSAGES": "auto"
+  },
+  "observability": {
+    "enabled": false
+  },
+  "routes": []
+}

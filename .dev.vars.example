@@ -1,0 +1,6 @@
+# Local Worker test adapter only; no production secrets.
+BOT_TOKEN=
+BOT_USERNAME=
+TELEGRAM_WEBHOOK_SECRET=
+ADMIN_TELEGRAM_IDS=
+IMAGEKIT_PRIVATE_KEY=

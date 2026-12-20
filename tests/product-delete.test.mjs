@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SqliteDatabase } from './support/sqlite.mjs';
+import { FakeMedia, product, png, NOW, environment, initData } from './support/fixtures.mjs';
+import { Catalog } from '../.build/worker/catalog.js';
+import { Uploads } from '../.build/worker/uploads.js';
+import { handle } from '../.build/worker/index.js';
+function setup(t) { const db=new SqliteDatabase(); t.after(()=>db.close()); const media=new FakeMedia(),env=environment(db); return {db,media,env,c:new Catalog(db,media,NOW),u:new Uploads(db,media,env,NOW)}; }
+async function image(u,p) {const i=await u.prepare({productId:p.id,size:png.length,mime:'image/png'},'101');await u.body(i.intentId,'101',png,'image/png');return u.complete({intentId:i.intentId},'101');}
+for(const status of ['IN_STOCK','SOLD']) test(`hard delete published ${status} removes rows, attached and detached photos, keeps import tombstone`,async t=>{
+ const {db,media,c,u}=setup(t);let p=await c.create(product({status}));p=await image(u,p);p=await image(u,p);
+ db.raw.prepare('INSERT INTO forwarded_posts(receipt_key,source_key,group_key,message_id,caption,file_id,photo_key,product_id,imported) VALUES(?,?,?,?,?,?,?,?,1)').run('receipt','source','group',1,'caption','file','photo',p.id);
+ p=await c.update(p.id,{...p,images:[p.images[0]]});assert.equal(media.files.size,2);
+ await c.deleteProduct(p.id,p.revision);await c.deleteProduct(p.id,p.revision);
+ for(const table of ['products','assets','product_images','upload_intents'])assert.equal(db.raw.prepare(`SELECT count(*) n FROM ${table}`).get().n,0);
+ assert.equal(media.files.size,0);assert.deepEqual({...db.raw.prepare('SELECT product_id,imported FROM forwarded_posts').get()},{product_id:null,imported:1});
+ await assert.rejects(c.detail(p.slug),e=>e.code==='NOT_FOUND');
+});
+test('stale delete leaves publication, photos and product intact',async t=>{const {c,u,media}=setup(t);const p=await image(u,await c.create(product()));await assert.rejects(c.deleteProduct(p.id,p.revision-1),e=>e.code==='REVISION_CONFLICT');assert.equal((await c.detail(p.slug)).publication,'PUBLISHED');assert.equal(media.deleted.length,0);});
+test('storage failure leaves durable cleanup metadata, blocks edits/uploads, and deletion can retry',async t=>{const {c,u,media,db}=setup(t);let p=await image(u,await c.create(product()));const original=media.delete.bind(media);media.delete=async()=>{throw new Error('offline');};await assert.rejects(c.deleteProduct(p.id,p.revision),/offline/);assert.equal(db.raw.prepare('SELECT count(*) n FROM assets').get().n,1);assert.equal((await c.list(new URLSearchParams())).products.length,0);await assert.rejects(c.update(p.id,{...p,title:'revive'}),e=>e.code==='REVISION_CONFLICT');await assert.rejects(c.setStatus(p.id,'SOLD',p.revision),e=>e.code==='REVISION_CONFLICT');await assert.rejects(u.prepare({productId:p.id,size:png.length,mime:'image/png'},'101'));media.delete=original;await c.deleteProduct(p.id,p.revision);assert.equal(media.files.size,0);});
+test('pending upload prevents deletion before storage side effects',async t=>{const {c,u,media}=setup(t);const p=await c.create(product());await u.prepare({productId:p.id,size:png.length,mime:'image/png'},'101');await assert.rejects(c.deleteProduct(p.id,p.revision),e=>e.code==='UPLOAD_IN_PROGRESS');assert.equal((await c.detail(p.slug)).publication,'PUBLISHED');assert.equal(media.deleted.length,0);});
+test('delete route requires admin and supports published SOLD with idempotent retry',async t=>{const {c,env,media}=setup(t);const p=await c.create(product({status:'SOLD'}));const url=`https://kirka.example/api/admin/products/${p.id}?revision=${p.revision}`;const req=auth=>new Request(url,{method:'DELETE',headers:{origin:'https://kirka.example',...(auth?{authorization:'tma '+auth}:{})}});assert.equal((await handle(req(''),env,{media,now:NOW})).status,401);const auth=await initData();assert.equal((await handle(req(auth),env,{media,now:NOW})).status,200);assert.equal((await handle(req(auth),env,{media,now:NOW})).status,200);});
+
+test('expired direct upload without completion cleans its exact path before dropping receipt',async t=>{
+ const {db,c,u,media,env}=setup(t);env.IMAGEKIT_UPLOAD_MODE='direct';const p=await c.create(product());const i=await u.prepare({productId:p.id,size:png.length,mime:'image/png'},'101');const intent=db.raw.prepare('SELECT * FROM upload_intents WHERE id=?').get(i.intentId);const orphan=await media.upload({id:i.intentId,filePath:intent.file_path,mime:intent.mime},png);db.raw.prepare('UPDATE upload_intents SET expires_at=? WHERE id=?').run(NOW-1,i.intentId);await assert.rejects(c.deleteProduct(p.id,p.revision),e=>e.code==='UPLOAD_IN_PROGRESS');const cleaned=[];media.deletePrepared=async spec=>{cleaned.push(spec.filePath);await media.delete(orphan.providerFileId);};await c.deleteProduct(p.id,p.revision);assert.deepEqual(cleaned,[intent.file_path]);assert.equal(media.files.size,0);assert.equal(db.raw.prepare('SELECT count(*) n FROM upload_intents').get().n,0);
+});
+test('completion paused during provider inspection cannot attach after delete claim',async t=>{
+ const {db,c,u,media}=setup(t);const p=await c.create(product());const i=await u.prepare({productId:p.id,size:png.length,mime:'image/png'},'101');await u.body(i.intentId,'101',png,'image/png');let resume;const paused=new Promise(r=>resume=r),inspect=media.inspect.bind(media);let started;const ready=new Promise(r=>started=r);media.inspect=async id=>{const image=await inspect(id);started();await paused;return image;};const complete=u.complete({intentId:i.intentId},'101');await ready;await c.deleteProduct(p.id,p.revision);resume();await assert.rejects(complete);assert.equal(db.raw.prepare('SELECT count(*) n FROM assets').get().n,0);assert.equal(media.files.size,0);
+});
